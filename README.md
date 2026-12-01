@@ -1,2 +1,2 @@
-# lumera-test-2.0
-lumera is broken 
+# The bancor proyect
+oficial repository
