@@ -51,10 +51,11 @@
     .history-entry a { display:inline-block; margin-top:6px; color:var(--accent-hover); }
     .card-frame { position:relative; width:min(100%,420px); margin:0 auto; overflow:hidden; border-radius:20px; aspect-ratio:1.586; background:#182333; box-shadow:0 14px 32px rgba(15,23,42,.22); }
     .card-art { width:100%; height:100%; display:block; object-fit:cover; }
-    .card-overlay { position:absolute; inset:0; display:flex; flex-direction:column; justify-content:center; align-items:flex-start; padding:12% 8% 8%; color:#fff; pointer-events:none; text-shadow:0 1px 5px rgba(0,0,0,.75); }
-    .card-tier-badge { font-size:clamp(.65rem,2vw,.9rem); font-weight:700; letter-spacing:.12em; }
-    .card-number { margin-top:5px; font-family:'JetBrains Mono',monospace; font-size:clamp(.82rem,3.8vw,1.3rem); letter-spacing:.06em; white-space:nowrap; }
-    .card-holder { margin-top:auto; font-size:clamp(.65rem,2vw,.85rem); font-weight:700; letter-spacing:.08em; }
+    /* Ajusta por separado rango, número y nombre para alinearlos con el arte impreso de la tarjeta. */
+    .card-overlay { position:absolute; inset:0; display:flex; flex-direction:column; justify-content:flex-start; align-items:flex-start; padding:9.5% 7% 7%; color:#fff; pointer-events:none; text-shadow:0 1px 5px rgba(0,0,0,.75); }
+    .card-tier-badge { margin-top:0; font-size:clamp(.58rem,1.7vw,.78rem); font-weight:700; letter-spacing:.12em; line-height:1.1; }
+    .card-number { margin-top:2.5%; font-family:'JetBrains Mono',monospace; font-size:clamp(.78rem,3.2vw,1.12rem); font-weight:700; letter-spacing:.055em; white-space:nowrap; line-height:1.2; }
+    .card-holder { position:absolute; left:7%; bottom:8%; font-size:clamp(.62rem,1.8vw,.78rem); font-weight:700; letter-spacing:.08em; }
     .loan-goal { font-size:.78rem; color:var(--accent-hover); }
     .loan-paid { color:var(--success); }
     @media (max-width:760px) {
@@ -77,6 +78,8 @@
       #btn-delete-account { flex:1 1 100%; }
       .market-actions .btn { flex:1; }
       .toast { left:12px; right:12px; bottom:12px; max-width:none; }
+      .card-overlay { padding-top:9%; }
+      .card-number { margin-top:2.2%; font-size:clamp(.72rem,3.35vw,.92rem); letter-spacing:.035em; }
     }
   </style>
 </head>
