@@ -1,7 +1,7 @@
 // js/dashboard.js
 import { db } from './firebase-config.js';
 import {
-  doc, getDoc, deleteDoc, collection, onSnapshot, query, where,
+  doc, deleteDoc, collection, onSnapshot, query, where,
   orderBy, limit, getDocs, runTransaction, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
@@ -28,7 +28,7 @@ function showToast(msg) {
   const t = document.getElementById('toast');
   t.textContent = msg;
   t.classList.remove('hidden');
-  setTimeout(() => t.classList.add('hidden'), 3200);
+  setTimeout(() => t.classList.add('hidden'), 3400);
 }
 
 // --- 2. NAVEGACIÓN DE PESTAÑAS ---
@@ -46,11 +46,10 @@ document.getElementById('btn-logout').addEventListener('click', () => {
   window.location.href = 'index.html';
 });
 
-// --- 3. ESTADO EN TIEMPO REAL DEL USUARIO Y EMPRESAS ---
+// --- 3. ESTADO EN TIEMPO REAL ---
 let currentUser = null;
 let companiesMap = {};
 
-// Escuchar empresas en tiempo real para Bolsa y Portafolio
 onSnapshot(collection(db, "companies"), (snap) => {
   companiesMap = {};
   snap.forEach(d => {
@@ -59,9 +58,9 @@ onSnapshot(collection(db, "companies"), (snap) => {
   renderMarket();
   renderPortfolio();
   updateCardAppearance();
+  renderTreasuryInfo();
 });
 
-// Escuchar perfil del usuario en tiempo real
 onSnapshot(doc(db, "users", uid), (snap) => {
   if (!snap.exists()) {
     sessionStorage.removeItem('bancor_uid');
@@ -80,7 +79,6 @@ onSnapshot(doc(db, "users", uid), (snap) => {
   checkExecutiveAccess();
 });
 
-// Cambia el diseño de la tarjeta según el rango más alto del jugador
 function updateCardAppearance() {
   if (!currentUser) return;
   const cardEl = document.getElementById('user-card');
@@ -99,26 +97,21 @@ function updateCardAppearance() {
     else if (r === 'negocio' && highestRank === 'USUARIO') highestRank = 'NEGOCIO';
   }
 
-  if (highestRank === 'MATRIZ') {
-    cardEl.classList.add('card-matrix');
-  } else if (highestRank === 'EMPRESA' || highestRank === 'CORPORACIÓN') {
-    cardEl.classList.add('card-corporate');
-  } else {
-    cardEl.classList.add('card-standard');
-  }
+  if (highestRank === 'MATRIZ') cardEl.classList.add('card-matrix');
+  else if (highestRank === 'EMPRESA' || highestRank === 'CORPORACIÓN') cardEl.classList.add('card-corporate');
+  else cardEl.classList.add('card-standard');
+
   rankBadge.textContent = highestRank === 'USUARIO' ? 'TARJETA DIMAX' : `RANGO ${highestRank}`;
 }
 
-// Copiar tarjeta y Eliminar cuenta
 document.getElementById('btn-copy-card').addEventListener('click', () => {
   if (!currentUser) return;
   navigator.clipboard.writeText(currentUser.cardNumber);
-  showToast('Número de tarjeta copiado al portapapeles');
+  showToast('Número de tarjeta copiado');
 });
 
 document.getElementById('btn-delete-account').addEventListener('click', async () => {
-  const ok = confirm('¿Seguro que quieres eliminar tu cuenta y tarjeta de Bancor? Se perderán tus Dialors y acciones.');
-  if (!ok) return;
+  if (!confirm('¿Seguro que quieres eliminar tu cuenta y tarjeta de Bancor?')) return;
   await deleteDoc(doc(db, "users", uid));
   sessionStorage.removeItem('bancor_uid');
   window.location.href = 'index.html';
@@ -164,7 +157,6 @@ function renderPortfolio() {
   document.getElementById('portfolio-value').textContent = `${totalValue.toLocaleString('es-MX', { minimumFractionDigits: 2 })} DL`;
 }
 
-// Historial de últimos movimientos del usuario
 const txQuery = query(collection(db, "transactions"), orderBy("timestamp", "desc"), limit(30));
 onSnapshot(txQuery, (snap) => {
   const txList = document.getElementById('recent-tx-list');
@@ -195,7 +187,7 @@ onSnapshot(txQuery, (snap) => {
   }).join('');
 });
 
-// --- 5. BOLSA DE VALORES (BUSCADOR + COMPRA/VENTA ATÓMICA) ---
+// --- 5. BOLSA DE VALORES ---
 document.getElementById('market-search').addEventListener('input', renderMarket);
 
 function renderMarket() {
@@ -217,7 +209,7 @@ function renderMarket() {
       <div class="list-item" style="flex-wrap: wrap;">
         <div>
           <div class="item-title">${c.name} <span class="item-meta">(${c.rank || 'Empresa'})</span></div>
-          <div class="item-meta">Precio: <strong>${Number(c.stockPrice).toFixed(2)} DL</strong> • Tienes: ${owned} acc.</div>
+          <div class="item-meta">Acción: <strong>${Number(c.stockPrice).toFixed(2)} DL</strong> • Valor Empresa: ${Number(c.treasuryBalance || 0).toLocaleString()} DL • Tienes: ${owned} acc.</div>
         </div>
         <div class="market-actions">
           <span class="${badgeClass}">${change >= 0 ? '▲' : '▼'} ${Math.abs(change)}%</span>
@@ -231,8 +223,7 @@ function renderMarket() {
 }
 
 window.buyStock = async (compId) => {
-  const qtyInput = document.getElementById(`qty-${compId}`);
-  const qty = parseInt(qtyInput?.value || 1, 10);
+  const qty = parseInt(document.getElementById(`qty-${compId}`)?.value || 1, 10);
   if (qty <= 0) return;
 
   try {
@@ -264,15 +255,14 @@ window.buyStock = async (compId) => {
         timestamp: serverTimestamp()
       });
     });
-    showToast(`Compraste ${qty} acciones exitosamente`);
+    showToast(`Compraste ${qty} acciones`);
   } catch (err) {
     showToast('❌ ' + err.message);
   }
 };
 
 window.sellStock = async (compId, fixedQty = null) => {
-  const qtyInput = document.getElementById(`qty-${compId}`);
-  const qty = fixedQty || parseInt(qtyInput?.value || 1, 10);
+  const qty = fixedQty || parseInt(document.getElementById(`qty-${compId}`)?.value || 1, 10);
   if (qty <= 0) return;
 
   try {
@@ -310,7 +300,7 @@ window.sellStock = async (compId, fixedQty = null) => {
   }
 };
 
-// --- 6. TRANSFERENCIAS POR NÚMERO DE TARJETA Y TIENDA ---
+// --- 6. TRANSFERENCIAS Y TIENDA ---
 document.getElementById('form-transfer').addEventListener('submit', async (e) => {
   e.preventDefault();
   const rawCard = document.getElementById('tx-target-card').value.replace(/\s+/g, '');
@@ -357,7 +347,6 @@ document.getElementById('form-transfer').addEventListener('submit', async (e) =>
   }
 });
 
-// Tienda del Conglomerado (colección "store_items" en Firestore)
 onSnapshot(collection(db, "store_items"), (snap) => {
   const storeEl = document.getElementById('store-list');
   if (snap.empty) {
@@ -405,7 +394,7 @@ window.buyStoreItem = async (itemId, itemName, price) => {
   }
 };
 
-// --- 7. PESTAÑA PRÉSTAMO Y TESORERÍA (SOLO NIVEL >= 9) ---
+// --- 7. PRÉSTAMO Y TESORERÍA (NIVEL >= 9 + REGLA DE PRÉSTAMO) ---
 let executiveCompanies = [];
 
 function checkExecutiveAccess() {
@@ -419,10 +408,12 @@ function checkExecutiveAccess() {
   if (executiveCompanies.length > 0) {
     navBtn.classList.remove('hidden');
     const select = document.getElementById('treasury-company-select');
+    const prevVal = select.value;
     select.innerHTML = executiveCompanies.map(ec => {
       const cName = companiesMap[ec.compId]?.name || ec.compId;
       return `<option value="${ec.compId}">${cName} (${ec.roleName})</option>`;
     }).join('');
+    if (prevVal && companiesMap[prevVal]) select.value = prevVal;
     renderTreasuryInfo();
   } else {
     navBtn.classList.add('hidden');
@@ -435,11 +426,19 @@ document.getElementById('corp-action-type').addEventListener('change', (e) => {
 });
 
 function renderTreasuryInfo() {
-  const compId = document.getElementById('treasury-company-select').value;
-  const comp = companiesMap[compId];
+  const select = document.getElementById('treasury-company-select');
+  if (!select || !select.value) return;
+  const comp = companiesMap[select.value];
   if (!comp) return;
-  document.getElementById('corp-treasury-balance').textContent = `${Number(comp.treasuryBalance || 0).toLocaleString('es-MX', { minimumFractionDigits: 2 })} DL`;
-  document.getElementById('corp-active-loan').textContent = `${Number(comp.activeLoan || 0).toLocaleString('es-MX', { minimumFractionDigits: 2 })} DL`;
+
+  const treasury = Number(comp.treasuryBalance || 0);
+  const activeLoan = Number(comp.activeLoan || 0);
+  const targetToClear = Number(comp.initialLoan || activeLoan) * 2;
+
+  document.getElementById('corp-treasury-balance').textContent = `${treasury.toLocaleString('es-MX', { minimumFractionDigits: 2 })} DL`;
+  document.getElementById('corp-active-loan').innerHTML = activeLoan > 0
+    ? `${activeLoan.toLocaleString('es-MX', { minimumFractionDigits: 2 })} DL <br><span style="font-size:0.78rem; color:var(--accent);">(Meta para borrar deuda en bolsa: ${targetToClear.toLocaleString('es-MX')} DL)</span>`
+    : `<span style="color:var(--success);">0.00 DL (Préstamo Liquidado ✅)</span>`;
 }
 
 document.getElementById('form-corp-spend').addEventListener('submit', async (e) => {
@@ -462,10 +461,18 @@ document.getElementById('form-corp-spend').addEventListener('submit', async (e) 
         const compRef = doc(db, "companies", compId);
         const targetRef = doc(db, "users", targetDoc.id);
         const [cSnap, tSnap] = await Promise.all([tx.get(compRef), tx.get(targetRef)]);
+        const comp = cSnap.data();
 
-        if ((cSnap.data().treasuryBalance || 0) < amount) throw new Error("Fondos insuficientes en la empresa");
+        if ((comp.treasuryBalance || 0) < amount) throw new Error("Fondos insuficientes en la empresa");
 
-        tx.update(compRef, { treasuryBalance: cSnap.data().treasuryBalance - amount });
+        // REGLA DIMAX: Si todavía debe préstamo activo, cada gasto de caja sube su préstamo pendiente
+        const currentLoan = Number(comp.activeLoan || 0);
+        const updatedLoan = currentLoan > 0 ? currentLoan + amount : 0;
+
+        tx.update(compRef, {
+          treasuryBalance: comp.treasuryBalance - amount,
+          activeLoan: updatedLoan
+        });
         tx.update(targetRef, { balance: (tSnap.data().balance || 0) + amount });
 
         const logRef = doc(collection(db, "transactions"));
@@ -475,12 +482,12 @@ document.getElementById('form-corp-spend').addEventListener('submit', async (e) 
           amount,
           type: 'company_spend',
           actorDiscordId: uid,
-          reason,
+          reason: currentLoan > 0 ? `${reason} [Deuda subió a ${updatedLoan} DL]` : reason,
           timestamp: serverTimestamp()
         });
       });
     } else {
-      // Abonar al préstamo activo de la empresa
+      // Abonar directo al préstamo activo
       await runTransaction(db, async (tx) => {
         const compRef = doc(db, "companies", compId);
         const cSnap = await tx.get(compRef);
@@ -491,7 +498,8 @@ document.getElementById('form-corp-spend').addEventListener('submit', async (e) 
 
         tx.update(compRef, {
           treasuryBalance: comp.treasuryBalance - amount,
-          activeLoan: newLoan
+          activeLoan: newLoan,
+          ...(newLoan === 0 ? { initialLoan: 0 } : {})
         });
 
         const logRef = doc(collection(db, "transactions"));
@@ -508,8 +516,7 @@ document.getElementById('form-corp-spend').addEventListener('submit', async (e) 
     }
 
     e.target.reset();
-    renderTreasuryInfo();
-    showToast('Operación corporativa registrada en auditoría');
+    showToast('Operación corporativa registrada');
   } catch (err) {
     showToast('❌ ' + err.message);
   }
