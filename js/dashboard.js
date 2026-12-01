@@ -6,518 +6,398 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const uid = sessionStorage.getItem('bancor_uid');
-if (!uid) {
-  window.location.href = 'index.html';
-}
+if (!uid) window.location.href = 'index.html';
 
-// --- 1. TEMA CLARO / OSCURO ---
+// --- Tema ---
 const themeBtn = document.getElementById('theme-btn');
 const savedTheme = localStorage.getItem('bancor_theme') || 'light';
 document.documentElement.setAttribute('data-theme', savedTheme);
 themeBtn.textContent = savedTheme === 'light' ? '🌙' : '☀️';
-
 themeBtn.addEventListener('click', () => {
-  const current = document.documentElement.getAttribute('data-theme');
-  const next = current === 'light' ? 'dark' : 'light';
+  const next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
   document.documentElement.setAttribute('data-theme', next);
   localStorage.setItem('bancor_theme', next);
   themeBtn.textContent = next === 'light' ? '🌙' : '☀️';
 });
 
-function showToast(msg) {
-  const t = document.getElementById('toast');
-  t.textContent = msg;
-  t.classList.remove('hidden');
-  setTimeout(() => t.classList.add('hidden'), 3400);
+function showToast(message) {
+  const toast = document.getElementById('toast');
+  toast.textContent = message;
+  toast.classList.remove('hidden');
+  setTimeout(() => toast.classList.add('hidden'), 3400);
 }
 
-// --- 2. NAVEGACIÓN DE PESTAÑAS ---
-document.querySelectorAll('.tab-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-    document.querySelectorAll('.tab-content').forEach(c => c.classList.add('hidden'));
-    btn.classList.add('active');
-    document.getElementById(btn.dataset.tab).classList.remove('hidden');
+// --- Navegación ---
+document.querySelectorAll('.tab-btn').forEach((button) => {
+  button.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach((item) => item.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach((section) => section.classList.add('hidden'));
+    button.classList.add('active');
+    document.getElementById(button.dataset.tab).classList.remove('hidden');
   });
 });
-
 document.getElementById('btn-logout').addEventListener('click', () => {
   sessionStorage.removeItem('bancor_uid');
   window.location.href = 'index.html';
 });
 
-// --- 3. ESTADO EN TIEMPO REAL ---
+// --- Datos en tiempo real ---
 let currentUser = null;
 let companiesMap = {};
+let selectedCompanyId = null;
+let newsUnsubscribe = null;
+let projectsUnsubscribe = null;
 
-onSnapshot(collection(db, "companies"), (snap) => {
+onSnapshot(collection(db, 'companies'), (snapshot) => {
   companiesMap = {};
-  snap.forEach(d => {
-    companiesMap[d.id] = { id: d.id, ...d.data() };
-  });
+  snapshot.forEach((item) => { companiesMap[item.id] = { id: item.id, ...item.data() }; });
   renderMarket();
   renderPortfolio();
   updateCardAppearance();
   renderTreasuryInfo();
+  if (selectedCompanyId) renderCompanyDetails(selectedCompanyId);
 });
 
-onSnapshot(doc(db, "users", uid), (snap) => {
-  if (!snap.exists()) {
+onSnapshot(doc(db, 'users', uid), (snapshot) => {
+  if (!snapshot.exists()) {
     sessionStorage.removeItem('bancor_uid');
     window.location.href = 'index.html';
     return;
   }
-  currentUser = snap.data();
-
-  document.getElementById('header-username').textContent = `@${currentUser.discordUsername}`;
-  document.getElementById('card-number-display').textContent = currentUser.cardNumber;
-  document.getElementById('card-holder-name').textContent = currentUser.displayName;
+  currentUser = snapshot.data();
+  document.getElementById('header-username').textContent = `@${currentUser.discordUsername || ''}`;
+  document.getElementById('card-number-display').textContent = currentUser.cardNumber || '';
+  document.getElementById('card-holder-name').textContent = currentUser.displayName || currentUser.discordUsername || 'USUARIO';
   document.getElementById('account-balance').textContent = `${Number(currentUser.balance || 0).toLocaleString('es-MX', { minimumFractionDigits: 2 })} DL`;
-
   renderPortfolio();
+  renderMarket();
   updateCardAppearance();
   checkExecutiveAccess();
 });
 
-function updateCardAppearance() {
-  if (!currentUser) return;
-  const cardEl = document.getElementById('user-card');
-  const rankBadge = document.getElementById('card-rank-label');
-  cardEl.classList.remove('card-standard', 'card-corporate', 'card-matrix');
-
-  let highestRank = 'USUARIO';
-  const roles = currentUser.companyRoles || {};
-
-  for (const compId of Object.keys(roles)) {
-    const comp = companiesMap[compId];
-    if (!comp) continue;
-    const r = (comp.rank || '').toLowerCase();
-    if (r === 'matriz') highestRank = 'MATRIZ';
-    else if ((r === 'empresa' || r === 'corporación') && highestRank !== 'MATRIZ') highestRank = r.toUpperCase();
-    else if (r === 'negocio' && highestRank === 'USUARIO') highestRank = 'NEGOCIO';
-  }
-
-  if (highestRank === 'MATRIZ') cardEl.classList.add('card-matrix');
-  else if (highestRank === 'EMPRESA' || highestRank === 'CORPORACIÓN') cardEl.classList.add('card-corporate');
-  else cardEl.classList.add('card-standard');
-
-  rankBadge.textContent = highestRank === 'USUARIO' ? 'TARJETA DIMAX' : `RANGO ${highestRank}`;
+function getHighestImportance() {
+  const roles = currentUser?.companyRoles || {};
+  return Object.values(roles).reduce((highest, role) => Math.max(highest, Number(role?.importance) || 0), 0);
 }
 
-document.getElementById('btn-copy-card').addEventListener('click', () => {
+function updateCardAppearance() {
   if (!currentUser) return;
-  navigator.clipboard.writeText(currentUser.cardNumber);
-  showToast('Número de tarjeta copiado');
-});
+  const card = document.getElementById('user-card');
+  const importance = getHighestImportance();
+  const executive = importance > 7;
+  card.classList.toggle('card-executive', executive);
+  card.classList.toggle('card-standard', !executive);
+  document.getElementById('card-art').src = executive
+    ? 'https://i.imgur.com/1espbzC.png'
+    : 'https://i.imgur.com/MWiGemL.png';
+  document.getElementById('card-rank-label').textContent = executive ? `RANGO ${importance}` : 'TARJETA';
+  document.getElementById('card-number-display').textContent = currentUser.cardNumber || '';
+}
 
+document.getElementById('btn-copy-card').addEventListener('click', async () => {
+  if (!currentUser?.cardNumber) return;
+  try {
+    await navigator.clipboard.writeText(currentUser.cardNumber);
+    showToast('Número de tarjeta copiado');
+  } catch {
+    showToast('No se pudo copiar el número de tarjeta');
+  }
+});
 document.getElementById('btn-delete-account').addEventListener('click', async () => {
   if (!confirm('¿Seguro que quieres eliminar tu cuenta y tarjeta de Bancor?')) return;
-  await deleteDoc(doc(db, "users", uid));
+  await deleteDoc(doc(db, 'users', uid));
   sessionStorage.removeItem('bancor_uid');
   window.location.href = 'index.html';
 });
 
-// --- 4. PORTAFOLIO Y ÚLTIMOS MOVIMIENTOS ---
+// --- Portafolio y movimientos ---
 function renderPortfolio() {
   if (!currentUser) return;
   const listEl = document.getElementById('portfolio-list');
-  const portfolio = currentUser.portfolio || {};
-  const entries = Object.entries(portfolio).filter(([_, qty]) => qty > 0);
-
+  const entries = Object.entries(currentUser.portfolio || {}).filter(([, quantity]) => Number(quantity) > 0);
   let totalValue = 0;
-  if (entries.length === 0) {
-    listEl.innerHTML = `<p class="item-meta">Aún no tienes acciones compradas en bolsa.</p>`;
+  if (!entries.length) {
+    listEl.innerHTML = '<p class="item-meta">Aún no tienes acciones compradas en bolsa.</p>';
     document.getElementById('portfolio-value').textContent = '0.00 DL';
     return;
   }
-
-  listEl.innerHTML = entries.map(([compId, qty]) => {
-    const comp = companiesMap[compId];
-    if (!comp) return '';
-    const price = Number(comp.stockPrice || 0);
-    const val = price * qty;
-    totalValue += val;
-    const change = Number(comp.lastChangePercent || 0);
-    const badgeClass = change >= 0 ? 'badge-up' : 'badge-down';
-
-    return `
-      <div class="list-item">
-        <div>
-          <div class="item-title">${comp.name} <span class="${badgeClass}">${change >= 0 ? '+' : ''}${change}%</span></div>
-          <div class="item-meta">${qty} acciones • ${price.toFixed(2)} DL c/u</div>
-        </div>
-        <div style="text-align: right;">
-          <div class="item-title">${val.toFixed(2)} DL</div>
-          <button class="btn btn-ghost" style="padding: 4px 10px; font-size: 0.78rem; margin-top: 4px;" onclick="window.sellStock('${compId}', 1)">Vender 1</button>
-        </div>
-      </div>
-    `;
+  listEl.innerHTML = entries.map(([companyId, quantity]) => {
+    const company = companiesMap[companyId];
+    if (!company) return '';
+    const price = Number(company.stockPrice || 0);
+    const value = price * Number(quantity);
+    totalValue += value;
+    const change = Number(company.lastChangePercent || 0);
+    return `<div class="list-item"><div><button class="company-link" onclick="window.showCompanyDetails('${companyId}')">${company.name || 'Empresa'}</button><span class="${change >= 0 ? 'badge-up' : 'badge-down'}">${change >= 0 ? '+' : ''}${change}%</span><div class="item-meta">${quantity} acciones • ${price.toFixed(2)} DL c/u</div></div><div class="portfolio-item-actions"><strong>${value.toFixed(2)} DL</strong><button class="btn btn-ghost" onclick="window.sellStock('${companyId}', 1)">Vender 1</button></div></div>`;
   }).join('');
-
   document.getElementById('portfolio-value').textContent = `${totalValue.toLocaleString('es-MX', { minimumFractionDigits: 2 })} DL`;
 }
 
-const txQuery = query(collection(db, "transactions"), orderBy("timestamp", "desc"), limit(30));
-onSnapshot(txQuery, (snap) => {
-  const txList = document.getElementById('recent-tx-list');
-  const myTxs = [];
-  snap.forEach(d => {
-    const t = d.data();
-    if (t.fromId === uid || t.toId === uid) myTxs.push(t);
-  });
-
-  if (myTxs.length === 0) {
-    txList.innerHTML = `<p class="item-meta">Sin movimientos recientes.</p>`;
+const txQuery = query(collection(db, 'transactions'), orderBy('timestamp', 'desc'), limit(100));
+onSnapshot(txQuery, (snapshot) => {
+  const mine = snapshot.docs.map((item) => item.data()).filter((tx) => tx.fromId === uid || tx.toId === uid).slice(0, 8);
+  const list = document.getElementById('recent-tx-list');
+  if (!mine.length) {
+    list.innerHTML = '<p class="item-meta">Sin movimientos recientes.</p>';
     return;
   }
-
-  txList.innerHTML = myTxs.slice(0, 8).map(t => {
-    const isIncoming = t.toId === uid && t.fromId !== uid;
-    const sign = isIncoming ? '+' : '-';
-    const color = isIncoming ? 'var(--success)' : 'var(--text-primary)';
-    return `
-      <div class="list-item">
-        <div>
-          <div class="item-title">${t.reason || t.type}</div>
-          <div class="item-meta">${t.type.toUpperCase()}</div>
-        </div>
-        <div style="font-weight: 700; color: ${color};">${sign}${Number(t.amount).toFixed(2)} DL</div>
-      </div>
-    `;
+  list.innerHTML = mine.map((tx) => {
+    const incoming = tx.toId === uid && tx.fromId !== uid;
+    return `<div class="list-item"><div><div class="item-title">${tx.reason || tx.type || 'Movimiento'}</div><div class="item-meta">${String(tx.type || '').toUpperCase()}</div></div><strong style="color:${incoming ? 'var(--success)' : 'var(--text-primary)'}">${incoming ? '+' : '-'}${Number(tx.amount || 0).toFixed(2)} DL</strong></div>`;
   }).join('');
 });
 
-// --- 5. BOLSA DE VALORES ---
+// --- Bolsa: acciones propias actualizadas por el listener de usuarios ---
 document.getElementById('market-search').addEventListener('input', renderMarket);
-
 function renderMarket() {
   const marketEl = document.getElementById('market-list');
-  const term = (document.getElementById('market-search').value || '').toLowerCase();
-  const list = Object.values(companiesMap).filter(c => c.name.toLowerCase().includes(term));
-
-  if (list.length === 0) {
-    marketEl.innerHTML = `<p class="item-meta">No hay empresas disponibles en bolsa.</p>`;
+  if (!marketEl) return;
+  const term = (document.getElementById('market-search').value || '').trim().toLowerCase();
+  const companies = Object.values(companiesMap).filter((company) => String(company.name || '').toLowerCase().includes(term));
+  if (!companies.length) {
+    marketEl.innerHTML = '<p class="item-meta">No hay empresas disponibles en bolsa.</p>';
     return;
   }
-
-  marketEl.innerHTML = list.map(c => {
-    const change = Number(c.lastChangePercent || 0);
-    const badgeClass = change >= 0 ? 'badge-up' : 'badge-down';
-    const owned = (currentUser?.portfolio?.[c.id]) || 0;
-
-    return `
-      <div class="list-item" style="flex-wrap: wrap;">
-        <div>
-          <div class="item-title">${c.name} <span class="item-meta">(${c.rank || 'Empresa'})</span></div>
-          <div class="item-meta">Acción: <strong>${Number(c.stockPrice).toFixed(2)} DL</strong> • Valor Empresa: ${Number(c.treasuryBalance || 0).toLocaleString()} DL • Tienes: ${owned} acc.</div>
-        </div>
-        <div class="market-actions">
-          <span class="${badgeClass}">${change >= 0 ? '▲' : '▼'} ${Math.abs(change)}%</span>
-          <input type="number" id="qty-${c.id}" class="qty-input" value="1" min="1" />
-          <button class="btn btn-primary" style="padding: 8px 14px;" onclick="window.buyStock('${c.id}')">Comprar</button>
-          <button class="btn btn-ghost" style="padding: 8px 14px;" onclick="window.sellStock('${c.id}')">Vender</button>
-        </div>
-      </div>
-    `;
+  marketEl.innerHTML = companies.map((company) => {
+    const change = Number(company.lastChangePercent || 0);
+    const owned = Number(currentUser?.portfolio?.[company.id] || 0);
+    return `<article class="market-company"><div class="market-company-summary"><button class="company-link" onclick="window.showCompanyDetails('${company.id}')">${company.name || 'Empresa'} <span class="item-meta">(${company.rank || 'Empresa'})</span></button><div class="item-meta">Acción: <strong>${Number(company.stockPrice || 0).toFixed(2)} DL</strong> • Valor Empresa: ${Number(company.treasuryBalance || 0).toLocaleString('es-MX')} DL • <strong class="owned-shares">Tienes: ${owned} acc.</strong></div><button class="btn btn-ghost company-history-button" onclick="window.showCompanyDetails('${company.id}')">Ver noticias y proyectos</button></div><div class="market-actions"><span class="${change >= 0 ? 'badge-up' : 'badge-down'}">${change >= 0 ? '▲' : '▼'} ${Math.abs(change)}%</span><input type="number" id="qty-${company.id}" class="qty-input" value="1" min="1" aria-label="Cantidad de acciones"/><button class="btn btn-primary" onclick="window.buyStock('${company.id}')">Comprar</button><button class="btn btn-ghost" onclick="window.sellStock('${company.id}')">Vender</button></div></article>`;
   }).join('');
 }
 
-window.buyStock = async (compId) => {
-  const qty = parseInt(document.getElementById(`qty-${compId}`)?.value || 1, 10);
-  if (qty <= 0) return;
-
-  try {
-    await runTransaction(db, async (tx) => {
-      const userRef = doc(db, "users", uid);
-      const compRef = doc(db, "companies", compId);
-      const [uSnap, cSnap] = await Promise.all([tx.get(userRef), tx.get(compRef)]);
-
-      const user = uSnap.data();
-      const comp = cSnap.data();
-      const totalCost = Number(comp.stockPrice) * qty;
-
-      if (user.balance < totalCost) throw new Error("Saldo insuficiente en Dialors");
-
-      const currentShares = (user.portfolio && user.portfolio[compId]) || 0;
-      tx.update(userRef, {
-        balance: user.balance - totalCost,
-        [`portfolio.${compId}`]: currentShares + qty
-      });
-
-      const txRef = doc(collection(db, "transactions"));
-      tx.set(txRef, {
-        fromId: uid,
-        toId: compId,
-        amount: totalCost,
-        type: 'stock_buy',
-        actorDiscordId: uid,
-        reason: `Compra de ${qty} acc. en ${comp.name}`,
-        timestamp: serverTimestamp()
-      });
-    });
-    showToast(`Compraste ${qty} acciones`);
-  } catch (err) {
-    showToast('❌ ' + err.message);
-  }
-};
-
-window.sellStock = async (compId, fixedQty = null) => {
-  const qty = fixedQty || parseInt(document.getElementById(`qty-${compId}`)?.value || 1, 10);
-  if (qty <= 0) return;
-
-  try {
-    await runTransaction(db, async (tx) => {
-      const userRef = doc(db, "users", uid);
-      const compRef = doc(db, "companies", compId);
-      const [uSnap, cSnap] = await Promise.all([tx.get(userRef), tx.get(compRef)]);
-
-      const user = uSnap.data();
-      const comp = cSnap.data();
-      const currentShares = (user.portfolio && user.portfolio[compId]) || 0;
-
-      if (currentShares < qty) throw new Error("No tienes suficientes acciones");
-
-      const payout = Number(comp.stockPrice) * qty;
-      tx.update(userRef, {
-        balance: user.balance + payout,
-        [`portfolio.${compId}`]: currentShares - qty
-      });
-
-      const txRef = doc(collection(db, "transactions"));
-      tx.set(txRef, {
-        fromId: compId,
-        toId: uid,
-        amount: payout,
-        type: 'stock_sell',
-        actorDiscordId: uid,
-        reason: `Venta de ${qty} acc. de ${comp.name}`,
-        timestamp: serverTimestamp()
-      });
-    });
-    showToast(`Vendiste ${qty} acciones`);
-  } catch (err) {
-    showToast('❌ ' + err.message);
-  }
-};
-
-// --- 6. TRANSFERENCIAS Y TIENDA ---
-document.getElementById('form-transfer').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const rawCard = document.getElementById('tx-target-card').value.replace(/\s+/g, '');
-  const formattedCard = rawCard.replace(/(.{4})/g, '$1 ').trim();
-  const amount = parseFloat(document.getElementById('tx-amount').value);
-  const reason = document.getElementById('tx-reason').value.trim();
-
-  if (amount <= 0) return;
-
-  try {
-    const q = query(collection(db, "users"), where("cardNumber", "==", formattedCard));
-    const targetSnap = await getDocs(q);
-    if (targetSnap.empty) throw new Error("No existe ninguna tarjeta con ese número");
-
-    const targetDoc = targetSnap.docs[0];
-    if (targetDoc.id === uid) throw new Error("No puedes transferirte a ti mismo");
-
-    await runTransaction(db, async (tx) => {
-      const senderRef = doc(db, "users", uid);
-      const receiverRef = doc(db, "users", targetDoc.id);
-      const [sSnap, rSnap] = await Promise.all([tx.get(senderRef), tx.get(receiverRef)]);
-
-      if (sSnap.data().balance < amount) throw new Error("Saldo insuficiente");
-
-      tx.update(senderRef, { balance: sSnap.data().balance - amount });
-      tx.update(receiverRef, { balance: (rSnap.data().balance || 0) + amount });
-
-      const logRef = doc(collection(db, "transactions"));
-      tx.set(logRef, {
-        fromId: uid,
-        toId: targetDoc.id,
-        amount,
-        type: 'transfer',
-        actorDiscordId: uid,
-        reason,
-        timestamp: serverTimestamp()
-      });
-    });
-
-    e.target.reset();
-    showToast(`Transferencia de ${amount} DL enviada`);
-  } catch (err) {
-    showToast('❌ ' + err.message);
-  }
-});
-
-onSnapshot(collection(db, "store_items"), (snap) => {
-  const storeEl = document.getElementById('store-list');
-  if (snap.empty) {
-    storeEl.innerHTML = `<p class="item-meta">No hay productos publicados en la tienda todavía.</p>`;
+function stopCompanyHistoryListeners() {
+  if (newsUnsubscribe) newsUnsubscribe();
+  if (projectsUnsubscribe) projectsUnsubscribe();
+  newsUnsubscribe = projectsUnsubscribe = null;
+}
+function renderHistoryList(elementId, entries, emptyMessage) {
+  const element = document.getElementById(elementId);
+  if (!entries.length) {
+    element.innerHTML = `<p class="item-meta">${emptyMessage}</p>`;
     return;
   }
-  storeEl.innerHTML = snap.docs.map(d => {
-    const item = d.data();
-    return `
-      <div class="list-item">
-        <div>
-          <div class="item-title">${item.name}</div>
-          <div class="item-meta">${item.description || 'Ítem oficial Dimax'}</div>
-        </div>
-        <button class="btn btn-primary" style="padding: 8px 14px;" onclick="window.buyStoreItem('${d.id}', '${item.name}', ${item.price})">
-          ${item.price} DL
-        </button>
-      </div>
-    `;
+  element.innerHTML = entries.map((entry) => {
+    const title = entry.title || entry.name || entry.headline || 'Sin título';
+    const body = entry.description || entry.content || entry.summary || '';
+    const dateValue = entry.date || entry.timestamp || entry.createdAt;
+    const date = dateValue?.toDate ? dateValue.toDate().toLocaleDateString('es-MX') : (typeof dateValue === 'string' ? dateValue : '');
+    return `<article class="history-entry"><h4>${title}</h4>${date ? `<time>${date}</time>` : ''}<p>${body}</p>${entry.url ? `<a href="${entry.url}" target="_blank" rel="noopener noreferrer">Ver más</a>` : ''}</article>`;
   }).join('');
+}
+function renderCompanyDetails(companyId) {
+  const company = companiesMap[companyId];
+  if (!company) return;
+  selectedCompanyId = companyId;
+  const panel = document.getElementById('company-details');
+  panel.classList.remove('hidden');
+  document.getElementById('company-details-title').textContent = `${company.name || 'Empresa'} · Noticias y proyectos`;
+  const news = Array.isArray(company.newsHistory) ? company.newsHistory : (Array.isArray(company.news) ? company.news : []);
+  const projects = Array.isArray(company.projectHistory) ? company.projectHistory : (Array.isArray(company.projects) ? company.projects : []);
+  renderHistoryList('company-news-list', news, 'No hay noticias publicadas para esta empresa.');
+  renderHistoryList('company-projects-list', projects, 'No hay proyectos publicados para esta empresa.');
+  stopCompanyHistoryListeners();
+  document.getElementById('company-news-list').insertAdjacentHTML('afterbegin', '<p class="item-meta">Cargando historial completo…</p>');
+  document.getElementById('company-projects-list').insertAdjacentHTML('afterbegin', '<p class="item-meta">Cargando historial completo…</p>');
+  const newsQuery = query(collection(db, 'company_news'), where('companyId', '==', companyId), orderBy('timestamp', 'desc'));
+  const projectsQuery = query(collection(db, 'company_projects'), where('companyId', '==', companyId), orderBy('timestamp', 'desc'));
+  newsUnsubscribe = onSnapshot(newsQuery, (snapshot) => {
+    const records = snapshot.docs.map((item) => item.data());
+    renderHistoryList('company-news-list', records.length ? records : news, 'No hay noticias publicadas para esta empresa.');
+  }, () => renderHistoryList('company-news-list', news, 'No se pudo cargar el historial de noticias.'));
+  projectsUnsubscribe = onSnapshot(projectsQuery, (snapshot) => {
+    const records = snapshot.docs.map((item) => item.data());
+    renderHistoryList('company-projects-list', records.length ? records : projects, 'No hay proyectos publicados para esta empresa.');
+  }, () => renderHistoryList('company-projects-list', projects, 'No se pudo cargar el historial de proyectos.'));
+}
+window.showCompanyDetails = renderCompanyDetails;
+document.getElementById('close-company-details').addEventListener('click', () => {
+  document.getElementById('company-details').classList.add('hidden');
+  selectedCompanyId = null;
+  stopCompanyHistoryListeners();
 });
 
-window.buyStoreItem = async (itemId, itemName, price) => {
+window.buyStock = async (companyId) => {
+  const quantity = parseInt(document.getElementById(`qty-${companyId}`)?.value || '1', 10);
+  if (!Number.isInteger(quantity) || quantity <= 0) return showToast('Indica una cantidad válida');
   try {
-    await runTransaction(db, async (tx) => {
-      const userRef = doc(db, "users", uid);
-      const uSnap = await tx.get(userRef);
-      if (uSnap.data().balance < price) throw new Error("No te alcanzan los Dialors");
+    await runTransaction(db, async (transaction) => {
+      const userRef = doc(db, 'users', uid);
+      const companyRef = doc(db, 'companies', companyId);
+      const [userSnapshot, companySnapshot] = await Promise.all([transaction.get(userRef), transaction.get(companyRef)]);
+      const user = userSnapshot.data();
+      const company = companySnapshot.data();
+      const total = Number(company.stockPrice || 0) * quantity;
+      if (Number(user.balance || 0) < total) throw new Error('Saldo insuficiente en Dialors');
+      const shares = Number(user.portfolio?.[companyId] || 0);
+      transaction.update(userRef, { balance: Number(user.balance || 0) - total, [`portfolio.${companyId}`]: shares + quantity });
+      transaction.set(doc(collection(db, 'transactions')), { fromId: uid, toId: companyId, amount: total, type: 'stock_buy', actorDiscordId: uid, reason: `Compra de ${quantity} acc. en ${company.name}`, timestamp: serverTimestamp() });
+    });
+    showToast(`Compraste ${quantity} acciones`);
+  } catch (error) { showToast(`❌ ${error.message}`); }
+};
+window.sellStock = async (companyId, fixedQuantity = null) => {
+  const quantity = fixedQuantity || parseInt(document.getElementById(`qty-${companyId}`)?.value || '1', 10);
+  if (!Number.isInteger(quantity) || quantity <= 0) return showToast('Indica una cantidad válida');
+  try {
+    await runTransaction(db, async (transaction) => {
+      const userRef = doc(db, 'users', uid);
+      const companyRef = doc(db, 'companies', companyId);
+      const [userSnapshot, companySnapshot] = await Promise.all([transaction.get(userRef), transaction.get(companyRef)]);
+      const user = userSnapshot.data();
+      const company = companySnapshot.data();
+      const shares = Number(user.portfolio?.[companyId] || 0);
+      if (shares < quantity) throw new Error('No tienes suficientes acciones');
+      const payout = Number(company.stockPrice || 0) * quantity;
+      transaction.update(userRef, { balance: Number(user.balance || 0) + payout, [`portfolio.${companyId}`]: shares - quantity });
+      transaction.set(doc(collection(db, 'transactions')), { fromId: companyId, toId: uid, amount: payout, type: 'stock_sell', actorDiscordId: uid, reason: `Venta de ${quantity} acc. de ${company.name}`, timestamp: serverTimestamp() });
+    });
+    showToast(`Vendiste ${quantity} acciones`);
+  } catch (error) { showToast(`❌ ${error.message}`); }
+};
 
-      tx.update(userRef, { balance: uSnap.data().balance - price });
-      const logRef = doc(collection(db, "transactions"));
-      tx.set(logRef, {
-        fromId: uid,
-        toId: 'DIMAX_STORE',
-        amount: price,
-        type: 'store_purchase',
-        actorDiscordId: uid,
-        reason: `Compra en tienda: ${itemName}`,
-        timestamp: serverTimestamp()
-      });
+// --- Tarjetas: formato común y transferencias ---
+function cardDigits(value) { return value.replace(/\D/g, '').slice(0, 16); }
+function formatCard(value) { return cardDigits(value).replace(/(\d{4})(?=\d)/g, '$1 '); }
+['tx-target-card', 'corp-target-card'].forEach((id) => {
+  const input = document.getElementById(id);
+  input.addEventListener('input', () => { input.value = formatCard(input.value); });
+});
+async function findUserByCard(inputValue) {
+  const digits = cardDigits(inputValue);
+  if (digits.length !== 16) throw new Error('Ingresa los 16 dígitos de la tarjeta');
+  const formatted = formatCard(digits);
+  const snapshot = await getDocs(query(collection(db, 'users'), where('cardNumber', '==', formatted)));
+  if (snapshot.empty) throw new Error('Tarjeta destino no encontrada');
+  return snapshot.docs[0];
+}
+document.getElementById('form-transfer').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const targetInput = document.getElementById('tx-target-card');
+  const amount = Number.parseFloat(document.getElementById('tx-amount').value);
+  const reason = document.getElementById('tx-reason').value.trim();
+  if (!Number.isFinite(amount) || amount <= 0) return showToast('Ingresa un monto válido');
+  try {
+    const target = await findUserByCard(targetInput.value);
+    if (target.id === uid) throw new Error('No puedes transferirte a ti mismo');
+    await runTransaction(db, async (transaction) => {
+      const senderRef = doc(db, 'users', uid);
+      const receiverRef = doc(db, 'users', target.id);
+      const [sender, receiver] = await Promise.all([transaction.get(senderRef), transaction.get(receiverRef)]);
+      if (Number(sender.data().balance || 0) < amount) throw new Error('Saldo insuficiente');
+      transaction.update(senderRef, { balance: Number(sender.data().balance || 0) - amount });
+      transaction.update(receiverRef, { balance: Number(receiver.data().balance || 0) + amount });
+      transaction.set(doc(collection(db, 'transactions')), { fromId: uid, toId: target.id, amount, type: 'transfer', actorDiscordId: uid, reason, timestamp: serverTimestamp() });
+    });
+    event.target.reset();
+    showToast(`Transferencia de ${amount} DL enviada`);
+  } catch (error) { showToast(`❌ ${error.message}`); }
+});
+
+// --- Tienda ---
+onSnapshot(collection(db, 'store_items'), (snapshot) => {
+  const storeEl = document.getElementById('store-list');
+  if (snapshot.empty) {
+    storeEl.innerHTML = '<p class="item-meta">No hay productos publicados en la tienda todavía.</p>';
+    return;
+  }
+  storeEl.innerHTML = snapshot.docs.map((itemDoc) => {
+    const item = itemDoc.data();
+    const safeName = String(item.name || 'Artículo').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    return `<div class="list-item"><div><div class="item-title">${item.name || 'Artículo'}</div><div class="item-meta">${item.description || 'Ítem oficial Dimax'}</div></div><button class="btn btn-primary" onclick="window.buyStoreItem('${itemDoc.id}', '${safeName}', ${Number(item.price || 0)})">${Number(item.price || 0)} DL</button></div>`;
+  }).join('');
+});
+window.buyStoreItem = async (_itemId, itemName, price) => {
+  try {
+    await runTransaction(db, async (transaction) => {
+      const userRef = doc(db, 'users', uid);
+      const userSnapshot = await transaction.get(userRef);
+      const user = userSnapshot.data();
+      if (Number(user.balance || 0) < price) throw new Error('No te alcanzan los Dialors');
+      transaction.update(userRef, { balance: Number(user.balance || 0) - price });
+      transaction.set(doc(collection(db, 'transactions')), { fromId: uid, toId: 'DIMAX_STORE', amount: price, type: 'store_purchase', actorDiscordId: uid, reason: `Compra en tienda: ${itemName}`, timestamp: serverTimestamp() });
     });
     showToast(`Compraste: ${itemName}`);
-  } catch (err) {
-    showToast('❌ ' + err.message);
-  }
+  } catch (error) { showToast(`❌ ${error.message}`); }
 };
 
-// --- 7. PRÉSTAMO Y TESORERÍA (NIVEL >= 9 + REGLA DE PRÉSTAMO) ---
+// --- Tesorería (rango 9 o superior) ---
 let executiveCompanies = [];
-
 function checkExecutiveAccess() {
   if (!currentUser) return;
-  const roles = currentUser.companyRoles || {};
-  executiveCompanies = Object.entries(roles)
-    .filter(([_, roleObj]) => Number(roleObj.importance || 0) >= 9)
-    .map(([compId, roleObj]) => ({ compId, ...roleObj }));
-
-  const navBtn = document.getElementById('nav-treasury-btn');
-  if (executiveCompanies.length > 0) {
-    navBtn.classList.remove('hidden');
-    const select = document.getElementById('treasury-company-select');
-    const prevVal = select.value;
-    select.innerHTML = executiveCompanies.map(ec => {
-      const cName = companiesMap[ec.compId]?.name || ec.compId;
-      return `<option value="${ec.compId}">${cName} (${ec.roleName})</option>`;
-    }).join('');
-    if (prevVal && companiesMap[prevVal]) select.value = prevVal;
-    renderTreasuryInfo();
-  } else {
-    navBtn.classList.add('hidden');
-  }
-}
-
-document.getElementById('treasury-company-select').addEventListener('change', renderTreasuryInfo);
-document.getElementById('corp-action-type').addEventListener('change', (e) => {
-  document.getElementById('corp-target-group').classList.toggle('hidden', e.target.value === 'repay_loan');
-});
-
-function renderTreasuryInfo() {
+  executiveCompanies = Object.entries(currentUser.companyRoles || {})
+    .filter(([, role]) => Number(role?.importance || 0) >= 9)
+    .map(([companyId, role]) => ({ companyId, ...role }));
+  const navButton = document.getElementById('nav-treasury-btn');
   const select = document.getElementById('treasury-company-select');
-  if (!select || !select.value) return;
-  const comp = companiesMap[select.value];
-  if (!comp) return;
-
-  const treasury = Number(comp.treasuryBalance || 0);
-  const activeLoan = Number(comp.activeLoan || 0);
-  const targetToClear = Number(comp.initialLoan || activeLoan) * 2;
-
-  document.getElementById('corp-treasury-balance').textContent = `${treasury.toLocaleString('es-MX', { minimumFractionDigits: 2 })} DL`;
-  document.getElementById('corp-active-loan').innerHTML = activeLoan > 0
-    ? `${activeLoan.toLocaleString('es-MX', { minimumFractionDigits: 2 })} DL <br><span style="font-size:0.78rem; color:var(--accent);">(Meta para borrar deuda en bolsa: ${targetToClear.toLocaleString('es-MX')} DL)</span>`
-    : `<span style="color:var(--success);">0.00 DL (Préstamo Liquidado ✅)</span>`;
+  if (!executiveCompanies.length) {
+    navButton.classList.add('hidden');
+    return;
+  }
+  navButton.classList.remove('hidden');
+  const previous = select.value;
+  select.innerHTML = executiveCompanies.map((role) => `<option value="${role.companyId}">${companiesMap[role.companyId]?.name || role.companyId} (${role.roleName || 'Directivo'})</option>`).join('');
+  if (executiveCompanies.some((role) => role.companyId === previous)) select.value = previous;
+  renderTreasuryInfo();
 }
-
-document.getElementById('form-corp-spend').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const compId = document.getElementById('treasury-company-select').value;
-  const actionType = document.getElementById('corp-action-type').value;
-  const amount = parseFloat(document.getElementById('corp-amount').value);
+document.getElementById('treasury-company-select').addEventListener('change', renderTreasuryInfo);
+function updateCorpTargetVisibility() {
+  const isPaying = document.getElementById('corp-action-type').value === 'pay_user';
+  const group = document.getElementById('corp-target-group');
+  const input = document.getElementById('corp-target-card');
+  group.classList.toggle('hidden', !isPaying);
+  input.required = isPaying;
+  input.disabled = !isPaying;
+}
+document.getElementById('corp-action-type').addEventListener('change', updateCorpTargetVisibility);
+updateCorpTargetVisibility();
+function renderTreasuryInfo() {
+  const companyId = document.getElementById('treasury-company-select').value;
+  const company = companiesMap[companyId];
+  if (!company) return;
+  const treasury = Number(company.treasuryBalance || 0);
+  const loan = Number(company.activeLoan || 0);
+  const target = Number(company.initialLoan || loan) * 2;
+  document.getElementById('corp-treasury-balance').textContent = `${treasury.toLocaleString('es-MX', { minimumFractionDigits: 2 })} DL`;
+  document.getElementById('corp-active-loan').innerHTML = loan > 0
+    ? `${loan.toLocaleString('es-MX', { minimumFractionDigits: 2 })} DL <br><span class="loan-goal">(Meta para borrar deuda en bolsa: ${target.toLocaleString('es-MX')} DL)</span>`
+    : '<span class="loan-paid">0.00 DL (Préstamo Liquidado ✅)</span>';
+}
+document.getElementById('form-corp-spend').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const companyId = document.getElementById('treasury-company-select').value;
+  const action = document.getElementById('corp-action-type').value;
+  const amount = Number.parseFloat(document.getElementById('corp-amount').value);
   const reason = document.getElementById('corp-reason').value.trim();
-
+  if (!Number.isFinite(amount) || amount <= 0) return showToast('Ingresa una cantidad válida');
+  if (!executiveCompanies.some((company) => company.companyId === companyId)) return showToast('No tienes permiso para esta tesorería');
   try {
-    if (actionType === 'pay_user') {
-      const rawCard = document.getElementById('corp-target-card').value.replace(/\s+/g, '');
-      const formattedCard = rawCard.replace(/(.{4})/g, '$1 ').trim();
-      const q = query(collection(db, "users"), where("cardNumber", "==", formattedCard));
-      const targetSnap = await getDocs(q);
-      if (targetSnap.empty) throw new Error("Tarjeta destino no encontrada");
-      const targetDoc = targetSnap.docs[0];
-
-      await runTransaction(db, async (tx) => {
-        const compRef = doc(db, "companies", compId);
-        const targetRef = doc(db, "users", targetDoc.id);
-        const [cSnap, tSnap] = await Promise.all([tx.get(compRef), tx.get(targetRef)]);
-        const comp = cSnap.data();
-
-        if ((comp.treasuryBalance || 0) < amount) throw new Error("Fondos insuficientes en la empresa");
-
-        // REGLA DIMAX: Si todavía debe préstamo activo, cada gasto de caja sube su préstamo pendiente
-        const currentLoan = Number(comp.activeLoan || 0);
-        const updatedLoan = currentLoan > 0 ? currentLoan + amount : 0;
-
-        tx.update(compRef, {
-          treasuryBalance: comp.treasuryBalance - amount,
-          activeLoan: updatedLoan
-        });
-        tx.update(targetRef, { balance: (tSnap.data().balance || 0) + amount });
-
-        const logRef = doc(collection(db, "transactions"));
-        tx.set(logRef, {
-          fromId: compId,
-          toId: targetDoc.id,
-          amount,
-          type: 'company_spend',
-          actorDiscordId: uid,
-          reason: currentLoan > 0 ? `${reason} [Deuda subió a ${updatedLoan} DL]` : reason,
-          timestamp: serverTimestamp()
-        });
+    if (action === 'pay_user') {
+      const target = await findUserByCard(document.getElementById('corp-target-card').value);
+      await runTransaction(db, async (transaction) => {
+        const companyRef = doc(db, 'companies', companyId);
+        const targetRef = doc(db, 'users', target.id);
+        const [companySnapshot, targetSnapshot] = await Promise.all([transaction.get(companyRef), transaction.get(targetRef)]);
+        const company = companySnapshot.data();
+        if (Number(company.treasuryBalance || 0) < amount) throw new Error('Fondos insuficientes en la empresa');
+        const loan = Number(company.activeLoan || 0);
+        const updatedLoan = loan > 0 ? loan + amount : 0;
+        transaction.update(companyRef, { treasuryBalance: Number(company.treasuryBalance || 0) - amount, activeLoan: updatedLoan });
+        transaction.update(targetRef, { balance: Number(targetSnapshot.data().balance || 0) + amount });
+        transaction.set(doc(collection(db, 'transactions')), { fromId: companyId, toId: target.id, amount, type: 'company_spend', actorDiscordId: uid, reason: loan > 0 ? `${reason} [Deuda subió a ${updatedLoan} DL]` : reason, timestamp: serverTimestamp() });
       });
     } else {
-      // Abonar directo al préstamo activo
-      await runTransaction(db, async (tx) => {
-        const compRef = doc(db, "companies", compId);
-        const cSnap = await tx.get(compRef);
-        const comp = cSnap.data();
-
-        if ((comp.treasuryBalance || 0) < amount) throw new Error("Fondos insuficientes en tesorería");
-        const newLoan = Math.max(0, (comp.activeLoan || 0) - amount);
-
-        tx.update(compRef, {
-          treasuryBalance: comp.treasuryBalance - amount,
-          activeLoan: newLoan,
-          ...(newLoan === 0 ? { initialLoan: 0 } : {})
-        });
-
-        const logRef = doc(collection(db, "transactions"));
-        tx.set(logRef, {
-          fromId: compId,
-          toId: 'DIMAX_MATRIZ',
-          amount,
-          type: 'loan_repayment',
-          actorDiscordId: uid,
-          reason,
-          timestamp: serverTimestamp()
-        });
+      await runTransaction(db, async (transaction) => {
+        const companyRef = doc(db, 'companies', companyId);
+        const snapshot = await transaction.get(companyRef);
+        const company = snapshot.data();
+        if (Number(company.treasuryBalance || 0) < amount) throw new Error('Fondos insuficientes en tesorería');
+        const newLoan = Math.max(0, Number(company.activeLoan || 0) - amount);
+        transaction.update(companyRef, { treasuryBalance: Number(company.treasuryBalance || 0) - amount, activeLoan: newLoan, ...(newLoan === 0 ? { initialLoan: 0 } : {}) });
+        transaction.set(doc(collection(db, 'transactions')), { fromId: companyId, toId: 'DIMAX_MATRIZ', amount, type: 'loan_repayment', actorDiscordId: uid, reason, timestamp: serverTimestamp() });
       });
     }
-
-    e.target.reset();
+    event.target.reset();
+    updateCorpTargetVisibility();
     showToast('Operación corporativa registrada');
-  } catch (err) {
-    showToast('❌ ' + err.message);
-  }
+  } catch (error) { showToast(`❌ ${error.message}`); }
 });
