@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bancor • Mi Panel Dimax</title>
+  <link rel="stylesheet" href="css/global.css" />
+  <link rel="stylesheet" href="css/cards.css" />
+  <style>
+    .app-container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 24px 18px 80px;
+    }
+
+    /* Barra Superior */
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 22px;
+      margin-bottom: 22px;
+    }
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .topbar-logo {
+      height: 32px;
+      object-fit: contain;
+    }
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .theme-btn-inline {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      border: 1px solid var(--border-subtle);
+      background: var(--input-bg);
+      color: var(--text-primary);
+      cursor: pointer;
+      font-size: 1.1rem;
+    }
+
+    /* Navegación de Pestañas */
+    .nav-tabs {
+      display: flex;
+      gap: 8px;
+      padding: 8px;
+      margin-bottom: 24px;
+      overflow-x: auto;
+    }
+    .tab-btn {
+      padding: 10px 18px;
+      border-radius: 14px;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-weight: 600;
+      font-size: 0.92rem;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.2s ease;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      color: #ffffff;
+      box-shadow: 0 4px 14px rgba(0, 150, 199, 0.28);
+    }
+
+    /* Grillas y Tarjetas de Contenido */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 22px;
+    }
+    .section-card {
+      padding: 24px;
+    }
+    .section-title {
+      font-size: 1.08rem;
+      font-weight: 700;
+      margin-bottom: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .balance-big {
+      font-size: 2.3rem;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      margin: 6px 0;
+    }
+    .balance-sub {
+      font-size: 0.88rem;
+      color: var(--text-secondary);
+    }
+    .badge-up {
+      color: var(--success);
+      font-weight: 700;
+      background: rgba(16, 185, 129, 0.12);
+      padding: 3px 9px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+    }
+    .badge-down {
+      color: var(--danger);
+      font-weight: 700;
+      background: rgba(239, 68, 68, 0.12);
+      padding: 3px 9px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+    }
+
+    /* Listas de Movimientos y Bolsa */
+    .list-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 0;
+      border-bottom: 1px solid var(--border-subtle);
+      gap: 12px;
+    }
+    .list-item:last-child {
+      border-bottom: none;
+    }
+    .item-title {
+      font-weight: 600;
+      font-size: 0.95rem;
+    }
+    .item-meta {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+    .market-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .qty-input {
+      width: 68px;
+      padding: 8px;
+      border-radius: 10px;
+      border: 1px solid var(--border-subtle);
+      background: var(--input-bg);
+      color: var(--text-primary);
+      text-align: center;
+      font-weight: 600;
+    }
+
+    /* Toast de Notificaciones */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      padding: 14px 20px;
+      border-radius: 14px;
+      background: var(--text-primary);
+      color: var(--bg-main);
+      font-weight: 600;
+      font-size: 0.9rem;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
+      z-index: 999;
+      transition: opacity 0.25s ease;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-container">
+    <!-- BARRA SUPERIOR -->
+    <header class="glass-panel topbar">
+      <div class="topbar-left">
+        <img src="https://i.imgur.com/zzxFwbd.png" alt="Bancor" class="topbar-logo" />
+        <span id="header-username" style="font-weight: 600; font-size: 0.92rem; color: var(--text-secondary);">Cargando...</span>
+      </div>
+      <div class="topbar-actions">
+        <button id="theme-btn" class="theme-btn-inline" title="Cambiar modo claro/oscuro">🌙</button>
+        <button id="btn-logout" class="btn btn-ghost" style="padding: 8px 14px; font-size: 0.85rem;">Salir</button>
+      </div>
+    </header>
+
+    <!-- PESTAÑAS -->
+    <nav class="glass-panel nav-tabs">
+      <button class="tab-btn active" data-tab="tab-account">Mi Cuenta</button>
+      <button class="tab-btn" data-tab="tab-market">Bolsa</button>
+      <button class="tab-btn" data-tab="tab-movements">Movimientos</button>
+      <!-- Solo aparece si el usuario tiene rol >= 9 en alguna empresa -->
+      <button id="nav-treasury-btn" class="tab-btn hidden" data-tab="tab-treasury">Préstamo y Tesorería</button>
+    </nav>
+
+    <!-- ========================================== -->
+    <!-- PESTAÑA 1: MI CUENTA                       -->
+    <!-- ========================================== -->
+    <section id="tab-account" class="tab-content">
+      <div class="grid-2">
+        <!-- Columna Izquierda: Tarjeta Visual + Saldo -->
+        <div class="glass-panel section-card" style="display: flex; flex-direction: column; gap: 20px;">
+          <div id="user-card" class="bancor-card card-standard">
+            <div class="card-top">
+              <img src="https://i.imgur.com/zzxFwbd.png" alt="Bancor" class="card-logo-img" />
+              <span id="card-rank-label" class="card-tier-badge">TARJETA DIMAX</span>
+            </div>
+            <div class="card-middle">
+              <div class="card-label">Cuenta Oficial • Dialors</div>
+              <div id="card-number-display" class="card-number">0000 0000 0000 0000</div>
+            </div>
+            <div class="card-bottom">
+              <div id="card-holder-name" class="card-holder">USUARIO</div>
+              <div class="card-brand-seal">
+                <svg width="26" height="26" viewBox="0 0 32 32">
+                  <defs>
+                    <linearGradient id="orbGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stop-color="#ffffff"/>
+                      <stop offset="100%" stop-color="#94a3b8"/>
+                    </linearGradient>
+                  </defs>
+                  <circle cx="16" cy="16" r="15" fill="url(#orbGrad)"/>
+                  <circle cx="11.5" cy="15" r="2.6" fill="#1e293b"/>
+                  <circle cx="20.5" cy="15" r="2.6" fill="#1e293b"/>
+                </svg>
+                <span>Card</span>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div class="balance-sub">Saldo Disponible</div>
+            <div id="account-balance" class="balance-big">0.00 DL</div>
+            <div class="balance-sub">Valor en Acciones: <strong id="portfolio-value">0.00 DL</strong></div>
+          </div>
+
+          <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+            <button id="btn-copy-card" class="btn btn-primary" style="flex: 1;">Copiar N° de Tarjeta</button>
+            <button id="btn-delete-account" class="btn btn-danger">Eliminar Tarjeta</button>
+          </div>
+        </div>
+
+        <!-- Columna Derecha: Rendimientos y Últimos Movimientos -->
+        <div style="display: flex; flex-direction: column; gap: 22px;">
+          <div class="glass-panel section-card">
+            <div class="section-title">Mis Acciones y Rendimiento</div>
+            <div id="portfolio-list">
+              <p class="item-meta">Aún no tienes acciones compradas en bolsa.</p>
+            </div>
+          </div>
+
+          <div class="glass-panel section-card">
+            <div class="section-title">Últimos Movimientos</div>
+            <div id="recent-tx-list">
+              <p class="item-meta">Sin movimientos recientes.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- PESTAÑA 2: BOLSA DE VALORES                -->
+    <!-- ========================================== -->
+    <section id="tab-market" class="tab-content hidden">
+      <div class="glass-panel section-card">
+        <div class="section-title" style="flex-wrap: wrap; gap: 12px;">
+          <span>Bolsa de Valores Dimax</span>
+          <input type="text" id="market-search" class="input-field" style="max-width: 280px;" placeholder="Buscar empresa..." />
+        </div>
+        <div id="market-list">
+          <p class="item-meta">Cargando empresas en bolsa...</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- PESTAÑA 3: MOVIMIENTOS (TRANSFERIR/TIENDA) -->
+    <!-- ========================================== -->
+    <section id="tab-movements" class="tab-content hidden">
+      <div class="grid-2">
+        <!-- Transferir a otra Tarjeta -->
+        <div class="glass-panel section-card">
+          <div class="section-title">Transferir Dialors</div>
+          <form id="form-transfer">
+            <div class="input-group">
+              <label for="tx-target-card">Número de Tarjeta Destino (16 dígitos)</label>
+              <input type="text" id="tx-target-card" class="input-field" placeholder="4372 0000 0000 0000" maxlength="19" required />
+            </div>
+            <div class="input-group">
+              <label for="tx-amount">Monto en Dialors (DL)</label>
+              <input type="number" id="tx-amount" class="input-field" min="1" step="0.01" placeholder="100" required />
+            </div>
+            <div class="input-group">
+              <label for="tx-reason">Concepto / Razón</label>
+              <input type="text" id="tx-reason" class="input-field" placeholder="Pago de servicio, regalo..." required />
+            </div>
+            <button type="submit" class="btn btn-primary" style="width: 100%;">Enviar Transferencia</button>
+          </form>
+        </div>
+
+        <!-- Tienda Oficial Dimax -->
+        <div class="glass-panel section-card">
+          <div class="section-title">Tienda del Conglomerado</div>
+          <div id="store-list">
+            <p class="item-meta">Cargando productos disponibles...</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- PESTAÑA 4: PRÉSTAMO Y TESORERÍA (NIVEL >=9)-->
+    <!-- ========================================== -->
+    <section id="tab-treasury" class="tab-content hidden">
+      <div class="glass-panel section-card">
+        <div class="section-title">Gestión Corporativa y Préstamos (Directivos)</div>
+        <div class="input-group" style="max-width: 360px;">
+          <label for="treasury-company-select">Selecciona tu Empresa</label>
+          <select id="treasury-company-select" class="input-field"></select>
+        </div>
+
+        <div id="treasury-details" class="grid-2" style="margin-top: 16px;">
+          <div class="glass-panel section-card">
+            <div class="balance-sub">Fondos de la Empresa (Tesorería)</div>
+            <div id="corp-treasury-balance" class="balance-big">0.00 DL</div>
+            <div class="balance-sub">Préstamo Activo: <strong id="corp-active-loan">0.00 DL</strong></div>
+          </div>
+
+          <form id="form-corp-spend" class="glass-panel section-card">
+            <div class="section-title">Operación con Fondos Empresariales</div>
+            <div class="input-group">
+              <label for="corp-action-type">Tipo de Operación</label>
+              <select id="corp-action-type" class="input-field">
+                <option value="pay_user">Pagar a Usuario (por N° de Tarjeta)</option>
+                <option value="repay_loan">Abonar a Préstamo de la Matriz</option>
+              </select>
+            </div>
+            <div class="input-group" id="corp-target-group">
+              <label for="corp-target-card">Tarjeta Destino</label>
+              <input type="text" id="corp-target-card" class="input-field" placeholder="4372 0000 0000 0000" />
+            </div>
+            <div class="input-group">
+              <label for="corp-amount">Cantidad (DL)</label>
+              <input type="number" id="corp-amount" class="input-field" min="1" required />
+            </div>
+            <div class="input-group">
+              <label for="corp-reason">Razón Obligatoria (Queda en Auditoría)</label>
+              <input type="text" id="corp-reason" class="input-field" placeholder="Ej. Pago de desarrollo de bot / Abono ciclo 1" required />
+            </div>
+            <button type="submit" class="btn btn-primary" style="width: 100%;">Ejecutar Movimiento Auditado</button>
+          </form>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script type="module" src="js/dashboard.js"></script>
+</body>
+</html>
