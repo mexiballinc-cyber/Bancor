@@ -247,8 +247,8 @@ function renderCompanyDetails(companyId) {
   let firestoreNews = [];
   let firestoreProjects = [];
 
-  const newsQuery = query(collection(db, 'company_news'), where('companyId', '==', companyId), orderBy('timestamp', 'desc'));
-  const projectsQuery = query(collection(db, 'company_projects'), where('companyId', '==', companyId), orderBy('timestamp', 'desc'));
+  const newsQuery = query(collection(db, 'company_news'), where('companyId', '==', companyId));
+  const projectsQuery = query(collection(db, 'company_projects'), where('companyId', '==', companyId));
 
   newsUnsubscribe = onSnapshot(newsQuery, (snapshot) => {
     firestoreNews = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
