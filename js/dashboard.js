@@ -1,6 +1,6 @@
-  const newsQuery = query(collection(db, 'company_news'));
+  const newsQuery = query(collection(db, 'news'));
   const projectsQuery = query(collection(db, 'company_projects'));
-
+ 
   newsUnsubscribe = onSnapshot(newsQuery, (snapshot) => {
     firestoreNews = snapshot.docs
       .map((item) => ({ id: item.id, ...item.data() }))
@@ -11,7 +11,7 @@
   }, (error) => {
     renderHistoryList('company-news-list', companyNews, `No se pudo cargar el historial de noticias: ${error.message}`);
   });
-
+ 
   projectsUnsubscribe = onSnapshot(projectsQuery, (snapshot) => {
     firestoreProjects = snapshot.docs
       .map((item) => ({ id: item.id, ...item.data() }))
