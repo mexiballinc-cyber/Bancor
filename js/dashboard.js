@@ -56,6 +56,8 @@ onSnapshot(collection(db, 'companies'), (snapshot) => {
   updateCardAppearance();
   renderTreasuryInfo();
   if (selectedCompanyId) renderCompanyDetails(selectedCompanyId);
+}, (error) => {
+  showToast(`No se pudieron cargar las empresas: ${error.message}`);
 });
 
 onSnapshot(doc(db, 'users', uid), (snapshot) => {
@@ -73,6 +75,8 @@ onSnapshot(doc(db, 'users', uid), (snapshot) => {
   renderMarket();
   updateCardAppearance();
   checkExecutiveAccess();
+}, (error) => {
+  showToast(`No se pudo cargar tu cuenta: ${error.message}`);
 });
 
 function getHighestImportance() {
@@ -145,6 +149,8 @@ onSnapshot(txQuery, (snapshot) => {
     const incoming = tx.toId === uid && tx.fromId !== uid;
     return `<div class="list-item"><div><div class="item-title">${tx.reason || tx.type || 'Movimiento'}</div><div class="item-meta">${String(tx.type || '').toUpperCase()}</div></div><strong style="color:${incoming ? 'var(--success)' : 'var(--text-primary)'}">${incoming ? '+' : '-'}${Number(tx.amount || 0).toFixed(2)} DL</strong></div>`;
   }).join('');
+}, (error) => {
+  document.getElementById('recent-tx-list').innerHTML = `<p class="item-meta">No se pudieron cargar los movimientos: ${error.message}</p>`;
 });
 
 // --- Bolsa: acciones propias actualizadas por el listener de usuarios ---
@@ -165,25 +171,64 @@ function renderMarket() {
   }).join('');
 }
 
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
 function stopCompanyHistoryListeners() {
   if (newsUnsubscribe) newsUnsubscribe();
   if (projectsUnsubscribe) projectsUnsubscribe();
   newsUnsubscribe = projectsUnsubscribe = null;
 }
+
+function formatHistoryDate(value) {
+  if (value?.toDate) {
+    return value.toDate().toLocaleDateString('es-MX', { year: 'numeric', month: 'short', day: 'numeric' });
+  }
+  if (typeof value === 'string') {
+    const date = new Date(value);
+    if (!Number.isNaN(date.getTime())) {
+      return date.toLocaleDateString('es-MX', { year: 'numeric', month: 'short', day: 'numeric' });
+    }
+  }
+  return '';
+}
+
 function renderHistoryList(elementId, entries, emptyMessage) {
   const element = document.getElementById(elementId);
+  if (!element) return;
   if (!entries.length) {
-    element.innerHTML = `<p class="item-meta">${emptyMessage}</p>`;
+    element.innerHTML = `<p class="item-meta">${escapeHtml(emptyMessage)}</p>`;
     return;
   }
   element.innerHTML = entries.map((entry) => {
     const title = entry.title || entry.name || entry.headline || 'Sin título';
     const body = entry.description || entry.content || entry.summary || '';
     const dateValue = entry.date || entry.timestamp || entry.createdAt;
-    const date = dateValue?.toDate ? dateValue.toDate().toLocaleDateString('es-MX') : (typeof dateValue === 'string' ? dateValue : '');
-    return `<article class="history-entry"><h4>${title}</h4>${date ? `<time>${date}</time>` : ''}<p>${body}</p>${entry.url ? `<a href="${entry.url}" target="_blank" rel="noopener noreferrer">Ver más</a>` : ''}</article>`;
+    const date = formatHistoryDate(dateValue);
+    const url = typeof entry.url === 'string' ? entry.url : '';
+    return `<article class="history-entry"><h4>${escapeHtml(title)}</h4>${date ? `<time>${escapeHtml(date)}</time>` : ''}${body ? `<p>${escapeHtml(body)}</p>` : ''}${url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Ver más</a>` : ''}</article>`;
   }).join('');
 }
+
+function mergeHistoryRecords(companyRecords, firestoreRecords) {
+  const merged = new Map();
+  [...companyRecords, ...firestoreRecords].forEach((record, index) => {
+    const key = record.id || record.slug || `${record.title || record.name || 'registro'}-${record.timestamp || record.createdAt || record.date || index}`;
+    if (!merged.has(key)) merged.set(key, record);
+  });
+  return [...merged.values()].sort((a, b) => {
+    const timeA = a.timestamp?.toMillis?.() || new Date(a.timestamp || a.createdAt || a.date || 0).getTime() || 0;
+    const timeB = b.timestamp?.toMillis?.() || new Date(b.timestamp || b.createdAt || b.date || 0).getTime() || 0;
+    return timeB - timeA;
+  });
+}
+
 function renderCompanyDetails(companyId) {
   const company = companiesMap[companyId];
   if (!company) return;
@@ -191,24 +236,37 @@ function renderCompanyDetails(companyId) {
   const panel = document.getElementById('company-details');
   panel.classList.remove('hidden');
   document.getElementById('company-details-title').textContent = `${company.name || 'Empresa'} · Noticias y proyectos`;
-  const news = Array.isArray(company.newsHistory) ? company.newsHistory : (Array.isArray(company.news) ? company.news : []);
-  const projects = Array.isArray(company.projectHistory) ? company.projectHistory : (Array.isArray(company.projects) ? company.projects : []);
-  renderHistoryList('company-news-list', news, 'No hay noticias publicadas para esta empresa.');
-  renderHistoryList('company-projects-list', projects, 'No hay proyectos publicados para esta empresa.');
+
+  const companyNews = Array.isArray(company.newsHistory) ? company.newsHistory : (Array.isArray(company.news) ? company.news : []);
+  const companyProjects = Array.isArray(company.projectHistory) ? company.projectHistory : (Array.isArray(company.projects) ? company.projects : []);
+
   stopCompanyHistoryListeners();
-  document.getElementById('company-news-list').insertAdjacentHTML('afterbegin', '<p class="item-meta">Cargando historial completo…</p>');
-  document.getElementById('company-projects-list').insertAdjacentHTML('afterbegin', '<p class="item-meta">Cargando historial completo…</p>');
+  renderHistoryList('company-news-list', companyNews, 'No hay noticias publicadas para esta empresa.');
+  renderHistoryList('company-projects-list', companyProjects, 'No hay proyectos publicados para esta empresa.');
+
+  let firestoreNews = [];
+  let firestoreProjects = [];
+
   const newsQuery = query(collection(db, 'company_news'), where('companyId', '==', companyId), orderBy('timestamp', 'desc'));
   const projectsQuery = query(collection(db, 'company_projects'), where('companyId', '==', companyId), orderBy('timestamp', 'desc'));
+
   newsUnsubscribe = onSnapshot(newsQuery, (snapshot) => {
-    const records = snapshot.docs.map((item) => item.data());
-    renderHistoryList('company-news-list', records.length ? records : news, 'No hay noticias publicadas para esta empresa.');
-  }, () => renderHistoryList('company-news-list', news, 'No se pudo cargar el historial de noticias.'));
+    firestoreNews = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+    const merged = mergeHistoryRecords(companyNews, firestoreNews);
+    renderHistoryList('company-news-list', merged, 'No hay noticias publicadas para esta empresa.');
+  }, (error) => {
+    renderHistoryList('company-news-list', companyNews, `No se pudo cargar el historial de noticias: ${error.message}`);
+  });
+
   projectsUnsubscribe = onSnapshot(projectsQuery, (snapshot) => {
-    const records = snapshot.docs.map((item) => item.data());
-    renderHistoryList('company-projects-list', records.length ? records : projects, 'No hay proyectos publicados para esta empresa.');
-  }, () => renderHistoryList('company-projects-list', projects, 'No se pudo cargar el historial de proyectos.'));
+    firestoreProjects = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+    const merged = mergeHistoryRecords(companyProjects, firestoreProjects);
+    renderHistoryList('company-projects-list', merged, 'No hay proyectos publicados para esta empresa.');
+  }, (error) => {
+    renderHistoryList('company-projects-list', companyProjects, `No se pudo cargar el historial de proyectos: ${error.message}`);
+  });
 }
+
 window.showCompanyDetails = renderCompanyDetails;
 document.getElementById('close-company-details').addEventListener('click', () => {
   document.getElementById('company-details').classList.add('hidden');
@@ -305,6 +363,8 @@ onSnapshot(collection(db, 'store_items'), (snapshot) => {
     const safeName = String(item.name || 'Artículo').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
     return `<div class="list-item"><div><div class="item-title">${item.name || 'Artículo'}</div><div class="item-meta">${item.description || 'Ítem oficial Dimax'}</div></div><button class="btn btn-primary" onclick="window.buyStoreItem('${itemDoc.id}', '${safeName}', ${Number(item.price || 0)})">${Number(item.price || 0)} DL</button></div>`;
   }).join('');
+}, (error) => {
+  document.getElementById('store-list').innerHTML = `<p class="item-meta">No se pudo cargar la tienda: ${error.message}</p>`;
 });
 window.buyStoreItem = async (_itemId, itemName, price) => {
   try {
